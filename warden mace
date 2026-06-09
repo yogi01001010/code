@@ -1,0 +1,122 @@
+package me.yourname.wardenmace;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.*;
+import org.bukkit.command.*;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
+import org.bukkit.event.*;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+
+import java.util.List;
+
+public class WardenMacePlugin extends JavaPlugin implements Listener, CommandExecutor {
+
+    @Override
+    public void onEnable() {
+        getServer().getPluginManager().registerEvents(this, this);
+        getCommand("wardenmace").setExecutor(this);
+    }
+
+    // ---------------- COMMAND ----------------
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+
+        if (!(sender instanceof Player player)) return true;
+
+        if (!player.isOp()) {
+            player.sendMessage("You must be OP to use this command.");
+            return true;
+        }
+
+        player.getInventory().addItem(createWardenMace());
+        player.sendMessage("§5Warden Mace given!");
+        return true;
+    }
+
+    // ---------------- ITEM ----------------
+    private ItemStack createWardenMace() {
+        ItemStack item = new ItemStack(Material.MACE);
+        ItemMeta meta = item.getItemMeta();
+
+        // Gradient name (purple -> blue)
+        meta.displayName(Component.text()
+                .append(Component.text("W", TextColor.color(170, 0, 255)))
+                .append(Component.text("arden ", TextColor.color(140, 0, 255)))
+                .append(Component.text("Mace", TextColor.color(0, 170, 255)))
+                .build()
+        );
+
+        meta.lore(List.of(
+                Component.text("Shift + right-click to shoot!", TextColor.color(200, 200, 200))
+        ));
+
+        // Enchants
+        meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+        meta.addEnchant(Enchantment.MENDING, 1, true);
+
+        // 1.21 mace enchants
+        meta.addEnchant(Enchantment.DENSITY, 5, true);
+        meta.addEnchant(Enchantment.WIND_BURST, 5, true);
+
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    // ---------------- ABILITY ----------------
+    @EventHandler
+    public void onUse(PlayerInteractEvent event) {
+
+        Player player = event.getPlayer();
+
+        if (!player.isSneaking()) return;
+        if (!event.getAction().toString().contains("RIGHT_CLICK")) return;
+
+        ItemStack item = player.getInventory().getItemInMainHand();
+        if (item.getType() != Material.MACE) return;
+
+        shootWardenBeam(player);
+    }
+
+    private void shootWardenBeam(Player player) {
+
+        World world = player.getWorld();
+
+        Vector direction = player.getLocation().getDirection().normalize();
+
+        Location start = player.getEyeLocation();
+
+        // Ray trace (30 blocks)
+        RayTraceResult result = world.rayTraceEntities(
+                start,
+                direction,
+                30,
+                entity -> entity != player
+        );
+
+        Location end;
+
+        if (result != null && result.getHitPosition() != null) {
+            end = result.getHitPosition().toLocation(world);
+            result.getHitEntity().damage(12); // beam damage
+        } else {
+            end = start.clone().add(direction.multiply(30));
+        }
+
+        // Beam effect
+        for (double i = 0; i < start.distance(end); i += 0.5) {
+            Location point = start.clone().add(direction.clone().multiply(i));
+
+            world.spawnParticle(Particle.SONIC_BOOM, point, 1);
+            world.spawnParticle(Particle.SOUL_FIRE_FLAME, point, 2, 0, 0, 0, 0);
+        }
+
+        world.playSound(player.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 1f, 1f);
+    }
+}
